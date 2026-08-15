@@ -1,0 +1,23 @@
+{
+  "name": "research",
+  "version": "0.1.0",
+  "description": "Research infrastructure with a verifiable evidence chain: source-expert skills (web, GitHub, Reddit, blog, news, academic, official, social) collect evidence only, a mandatory verify station checks every quote against its source, and a deterministic offline validator computes confidence status — never the model.",
+  "author": {
+    "name": "Ali Demirbaş"
+  },
+  "homepage": "https://github.com/ali-demirbas/research",
+  "repository": "https://github.com/ali-demirbas/research",
+  "license": "MIT",
+  "keywords": [
+    "research",
+    "web-research",
+    "github-research",
+    "evidence",
+    "citations",
+    "fact-checking",
+    "provenance",
+    "verification",
+    "claude-code",
+    "claude-skills"
+  ]
+}

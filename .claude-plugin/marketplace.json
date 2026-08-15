@@ -1,0 +1,13 @@
+{
+  "name": "research",
+  "owner": {
+    "name": "Ali Demirbaş"
+  },
+  "plugins": [
+    {
+      "name": "research",
+      "source": "./",
+      "description": "Source-expert research skills with a verifiable evidence chain: every citation is checked against its source before it can be used, and confidence status is computed by a deterministic validator, not asserted by the model."
+    }
+  ]
+}
