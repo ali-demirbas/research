@@ -31,16 +31,28 @@ A research infrastructure made of source-expert sub-skills + an evidence engine 
 ## Layer separation (why the file tree looks like this)
 
 ```
-skills/                  → collect evidence only (rule 1)
-  research-planner/      → decomposes the question, sets budget + stopping condition
-  <source>-research/     → one skill per source type, each independently triggerable
-  source-verify/         → mandatory station; the only place verification_status changes
-engine/                  → contracts + rules the validator enforces (rules 2-9)
-scripts/validate_run.py  → offline, deterministic, recomputes status and fails the run on mismatch
-templates/ + renderer    → findings.jsonl → report (rule 10), never hand-written prose
-workflows/               → parameterizations of the same pipeline (budget, verify depth, red-team on/off)
-state/runs/<slug>/       → evidence.jsonl + findings.jsonl + contradictions.jsonl — the actual audit trail
-tests/                   → the 8 acceptance scenarios below
+skills/                        → collect evidence only (rule 1); every SKILL.md here is
+                                  independently plugin-discoverable — nothing outside this
+                                  directory is (Claude Code's plugin scan is skills/-only)
+  research-intelligence/       → the orchestrator (Planner → Router → Synthesizer);
+                                  lives HERE, not at repo root, precisely so plugin install
+                                  actually surfaces it — a repo-root SKILL.md is invisible
+                                  to plugin discovery
+  research-planner/            → decomposes the question, sets budget + stopping condition
+  <source>-research/           → one skill per source type, each independently triggerable
+  source-verify/                → mandatory station; the only place verification_status changes
+engine/                        → contracts + rules the validator enforces (rules 2-9)
+scripts/validate_run.py        → offline, deterministic, recomputes status and fails the run
+                                  on mismatch; --write persists computed status back to disk
+scripts/render_report.py       → the actual implementation of rule 10 — reads findings.jsonl
+                                  + evidence.jsonl + contradictions.jsonl + gaps.jsonl +
+                                  run.json, writes the report; nothing hand-written reaches it
+scripts/normalize.py           → shared claim/quote/URL normalization, imported everywhere
+templates/                     → report section rules that render_report.py implements
+workflows/                     → parameterizations of the same pipeline (budget, verify depth, red-team on/off)
+state/runs/<slug>/             → evidence.jsonl + findings.jsonl + contradictions.jsonl + gaps.jsonl
+                                  + run.json — the actual audit trail
+tests/                         → the 8 acceptance scenarios below
 ```
 
 ## Implementation corrections (2026-08-15, post-audit)

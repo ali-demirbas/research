@@ -75,7 +75,16 @@ classes:
   regulatory:                    # laws, compliance requirements, policies
     max_age_days: 365
     freshness_clock: effective_at       # in force from its effective date, not publication
-    on_violation: exclude_from_confirmed
+    # on_violation is `flag`, not `exclude_from_confirmed`, on purpose: age since
+    # effective_at is the WRONG staleness signal for a regulation. A rule that took
+    # effect 5 years ago and is still binding today is not stale -- it's just old.
+    # The real staleness signal for regulatory text is supersession/amendment, which
+    # is already `quality.source_status: superseded`, a separate axis (engine/ranking.md).
+    # Penalizing age here double-counts against exactly the primary-source, no-visible-
+    # date pages (Apple/Google/most vendor policy docs) that are otherwise the strongest
+    # evidence available -- confirmed 2026-08-15 against a real run where a live, in-force
+    # Apple guideline was excluded from `confirmed` for being 471 days old.
+    on_violation: flag
     unknown_clock: exclude_from_confirmed
 
   community-sentiment:           # what users complain about / ask for

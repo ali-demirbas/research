@@ -846,6 +846,73 @@ def check_gaps(gaps, rep):
                               "search nobody ran")
 
 
+# --------------------------------------------------------------------------
+# Cross-root relay heuristic + archive coverage (warnings only, never errors --
+# constitution rule 9's "no NLP judgment becomes structural fact" applies here too)
+# --------------------------------------------------------------------------
+
+QUOTE_OVERLAP_MIN_WORDS = 8
+QUOTE_OVERLAP_THRESHOLD = 0.75
+
+
+def quote_overlap_ratio(a, b):
+    """Containment overlap: how much of the SMALLER quote's word set appears in
+    the other. Catches near-verbatim relay even when lengths differ -- a blog
+    excerpting one sentence from a page another record quotes in full still
+    scores high, where a plain Jaccard ratio would not.
+    """
+    wa = set(norm_text(a).split())
+    wb = set(norm_text(b).split())
+    if len(wa) < QUOTE_OVERLAP_MIN_WORDS or len(wb) < QUOTE_OVERLAP_MIN_WORDS:
+        return 0.0
+    return len(wa & wb) / min(len(wa), len(wb))
+
+
+def check_cross_root_relay(evidence, rep):
+    """Flag pairs assigned to DIFFERENT canonical roots whose quotes overlap
+    heavily -- likely one relaying the other, which means they are not actually
+    independent and root_id assignment needs a second look (engine/origin-
+    tracing.md). This is a heuristic, not proof: it fires on high textual
+    overlap, not on confirmed derivation, so it is a warning forever, never an
+    error. Confirmed against a real run where a tier-3 blog quoted a tier-1
+    source's guideline text near-verbatim under a different root_id -- nothing
+    upstream of this check would have caught a wrong root_id, only a correct
+    one happened to save that run.
+    """
+    for i, a in enumerate(evidence):
+        ra = dig(a, "provenance.root_id")[0]
+        if ra is None:
+            continue
+        ra = independence_key(ra)
+        for b in evidence[i + 1:]:
+            rb = dig(b, "provenance.root_id")[0]
+            if rb is None or independence_key(rb) == ra:
+                continue
+            ratio = quote_overlap_ratio(dig(a, "evidence.quote")[0] or "",
+                                        dig(b, "evidence.quote")[0] or "")
+            if ratio >= QUOTE_OVERLAP_THRESHOLD:
+                rep.warn("W020", f"{a.get('evidence_id')} and {b.get('evidence_id')} "
+                                 f"share {ratio:.0%} of their (smaller) quote's words "
+                                 f"but sit under different roots ({ra!r} vs "
+                                 f"{independence_key(rb)!r}) -- one may be relaying "
+                                 "the other; re-check origin tracing before counting "
+                                 "them as independent")
+
+
+def check_archive_coverage(evidence, rep):
+    """Individual archive-failed markers are legal (evidence-contract.md) and
+    each carries its own limitations note -- but nobody reads N scattered notes
+    to notice a run-wide pattern. Surface it once, at the run level.
+    """
+    failed = [e for e in evidence
+              if str(dig(e, "source.archive_url")[0] or "").startswith("archive-failed:")]
+    if failed and evidence:
+        rep.warn("W021", f"{len(failed)}/{len(evidence)} evidence records have no "
+                         "working archive -- this run's citations for those records "
+                         "cannot be re-verified if the live source changes or "
+                         "disappears before anyone rechecks it")
+
+
 def validate(run_dir, engine_dir):
     rep = Report()
     run_dir = Path(run_dir)
@@ -877,7 +944,11 @@ def validate(run_dir, engine_dir):
     check_findings(findings, evidence, contradictions, fresh_rules, rep)
     check_gaps(gaps, rep)
     check_manifest(manifest, findings, rep)
-    return rep, len(evidence), len(findings), len(contradictions), len(gaps)
+    check_cross_root_relay(evidence, rep)
+    check_archive_coverage(evidence, rep)
+    # findings is returned too (not just its count): compute_statuses fills any
+    # null `status` field in place, and --write in main() needs those mutations.
+    return rep, len(evidence), len(findings), len(contradictions), len(gaps), findings
 
 
 def main(argv=None):
@@ -887,9 +958,14 @@ def main(argv=None):
                     default=str(Path(__file__).resolve().parent.parent / "engine"))
     ap.add_argument("--strict", action="store_true",
                     help="treat warnings as errors")
+    ap.add_argument("--write", action="store_true",
+                    help="persist the validator-computed status back to "
+                         "findings.jsonl (constitution rule 3: the model never "
+                         "assigns status, but something has to write the value "
+                         "the renderer reads -- this is that something)")
     args = ap.parse_args(argv)
 
-    rep, n_ev, n_f, n_c, n_g = validate(args.run_dir, args.engine)
+    rep, n_ev, n_f, n_c, n_g, findings = validate(args.run_dir, args.engine)
     for code, msg in rep.errors:
         print(f"ERROR {code}: {msg}")
     for code, msg in rep.warnings:
@@ -898,6 +974,13 @@ def main(argv=None):
     print(f"--- {n_ev} evidence, {n_f} findings, {n_c} contradictions, "
           f"{n_g} gaps | {len(rep.errors)} errors, {len(rep.warnings)} warnings "
           f"| {'FAIL' if failed else 'PASS'}")
+    if args.write:
+        findings_path = Path(args.run_dir) / "findings.jsonl"
+        findings_path.write_text(
+            "".join(json.dumps(f) + "\n" for f in findings))
+        print(f"--write: computed status persisted to {findings_path}"
+              + (" (note: run had errors — computed values may rest on "
+                 "incomplete data)" if rep.errors else ""))
     return 1 if failed else 0
 
 

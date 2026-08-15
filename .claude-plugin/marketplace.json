@@ -3,6 +3,7 @@
   "owner": {
     "name": "Ali Demirbaş"
   },
+  "description": "Research infrastructure with a verifiable evidence chain — source-expert skills, a mandatory verify station, and an offline deterministic confidence validator.",
   "plugins": [
     {
       "name": "research",

@@ -28,9 +28,14 @@ Filled out by research-planner at the start of a run, before any source skill is
 ## Scope notes
 
 <Anything explicitly out of scope, and why — prevents silent scope creep during collection.>
+
+## Scope confirmation
+
+<Required for anything beyond quick-research — see research-planner/SKILL.md step 6. What was shown to the user (sub-questions × source skills), and their response: "ran as drafted" / "narrowed to: <list>" / "n/a — quick-research or single named source, gate skipped".>
 ```
 
 ## Rules
 
 - Written once, before dispatch. Amendments (a sub-question added mid-run because collection surfaced something unanticipated) are logged as dated addenda below the original brief, never edited in place — the original plan stays visible.
 - The budget column is what "enough for this round" means operationally — a source skill checking whether it's done for the round checks against this number, not vibes.
+- The scope confirmation section is what makes the narrowing step auditable after the fact — a run whose source-skill list looks narrower than the question would suggest should show why, right here, not leave it to be reconstructed from the ledger.

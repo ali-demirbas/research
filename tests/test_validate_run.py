@@ -808,3 +808,95 @@ def test_unicode_folding_covers_the_languages_we_collect_in():
                  ("café", "cafe"), ("München", "Munchen"),
                  ("Şirket", "Sirket"), ("Łódź", "Lodz")]:
         assert norm_text(a) == norm_text(b), (a, b, norm_text(a), norm_text(b))
+
+
+# --- live-run feedback regressions (2026-08-16) ---------------------------
+
+def test_cross_root_relay_warns_on_near_verbatim_quote(tmp_path):
+    """Regression: a tier-3 blog relaying Apple's own guideline text, filed
+    under a different root_id, produced zero warnings. Should now flag it as
+    a likely-relay candidate for a human to re-check origin tracing on.
+    """
+    apple_quote = ("Apps may not use their own mechanisms to unlock content "
+                  "or functionality, such as license keys, augmented reality "
+                  "markers, QR codes, cryptocurrency wallets, and web-based "
+                  "commerce systems.")
+    rep = run(tmp_path, evidence=[
+        ev("of-2026-0001", root_id="org:apple", claim="apple restricts external unlock mechanisms",
+           quote=apple_quote),
+        ev("bl-2026-0002", root_id="org:neonpay", tier=3,
+           claim="neon summarizes apples external unlock restriction",
+           quote=apple_quote + " (per Apple's App Store Review Guidelines.)")])
+    assert "W020" in warn_codes(rep)
+
+def test_cross_root_relay_silent_on_genuinely_different_quotes(tmp_path):
+    rep = run(tmp_path, evidence=[
+        ev("of-2026-0001", root_id="org:apple",
+           claim="apple restricts external unlock mechanisms",
+           quote="Apps may not use their own mechanisms to unlock content."),
+        ev("bl-2026-0002", root_id="org:neonpay", tier=3,
+           claim="neon discusses a completely unrelated pricing topic",
+           quote="Our subscription pricing changed in March for enterprise plans.")])
+    assert "W020" not in warn_codes(rep)
+
+def test_cross_root_relay_silent_on_short_quotes(tmp_path):
+    """Guards against false positives on short common phrases."""
+    rep = run(tmp_path, evidence=[
+        ev("of-2026-0001", root_id="org:a", claim="a states x",
+           quote="This is not allowed."),
+        ev("bl-2026-0002", root_id="org:b", tier=3, claim="b states y",
+           quote="This is not allowed.")])
+    assert "W020" not in warn_codes(rep)
+
+def test_archive_coverage_warns_when_records_have_no_working_archive(tmp_path):
+    rep = run(tmp_path, evidence=[
+        ev("of-2026-0001", root_id="org:a",
+           archive="archive-failed:wayback-unreachable",
+           limitations="archive-failed: wayback unreachable at collection time")])
+    assert "W021" in warn_codes(rep)
+
+def test_archive_coverage_silent_when_all_archived(tmp_path):
+    rep = run(tmp_path, evidence=[ev("of-2026-0001", root_id="org:a")])
+    assert "W021" not in warn_codes(rep)
+
+def test_regulatory_stale_flags_but_does_not_exclude(tmp_path):
+    """Regression: a live, in-force regulation (no supersession) was excluded
+    from `confirmed` for being 471 days past its effective date. Age alone is
+    the wrong staleness signal for regulatory text -- supersession
+    (quality.source_status) is the right one. Should now count toward the bar.
+    """
+    rep = run(tmp_path,
+              evidence=[
+                  ev("of-2026-0001", root_id="org:apple",
+                     fclass="regulatory", published=None, modified=None,
+                     effective="2025-05-01", fstate="stale",  # 471 days old, correctly stale
+                     limitations="no visible published_at on this page"),
+                  ev("nw-2026-0002", root_id="org:reuters", tier=2,
+                     fclass="regulatory", published=None, modified=None,
+                     effective="2025-05-01", fstate="stale",
+                     claim="independent coverage confirms the same rule",
+                     quote="Reuters independently confirms the same policy text.",
+                     limitations="no visible published_at on this page")],
+              findings=[fd("F-001", ev_ids=["of-2026-0001", "nw-2026-0002"],
+                           status="confirmed")])
+    # `flag`, not `exclude_from_confirmed`: correctly stale by age, but still
+    # counts -- age since effective_at isn't the right staleness test for a
+    # regulation that hasn't been superseded.
+    assert rep.errors == []
+
+def test_write_flag_persists_computed_status(tmp_path):
+    d = tmp_path / "run"
+    d.mkdir()
+    evidence = [ev("of-2026-0001", root_id="org:acme")]
+    findings = [fd("F-001", ev_ids=["of-2026-0001"], status=None)]
+    (d / "evidence.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in evidence))
+    (d / "findings.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in findings))
+    (d / "gaps.jsonl").write_text("")
+    (d / "run.json").write_text(json.dumps(manifest(summary_ids=["F-001"])))
+
+    exit_code = vr.main([str(d), "--strict", "--write"])
+    assert exit_code == 0
+    written = json.loads((d / "findings.jsonl").read_text().strip())
+    assert written["status"] == "probable"  # single root -> probable, and no longer null

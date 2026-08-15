@@ -13,7 +13,7 @@ Every chain starts with a **capability probe** — cheap, one-shot checks that d
 **Chain:**
 1. **WebSearch** (harness-native) — primary. Use `allowed_domains`/`blocked_domains` parameters for domain filtering in preference to `site:` operators when the tool supports it; fall back to `site:`/`intitle:`/`before:`/`after:` operators when constructing raw query strings for engines without parameterized filtering.
 2. **WebFetch** on the top candidate URLs to pull full content and extract the actual quote (search snippets are never sufficient as evidence — a snippet must be replaced with the real passage from the fetched page before it becomes a record).
-3. If a URL 404s/blocks fetch: retry via `https://web.archive.org/web/2/<url>` (redirects to latest snapshot) before giving up on that result.
+3. If a URL 404s/blocks fetch: retry via `https://web.archive.org/web/2/<url>` (redirects to latest snapshot). If Wayback is also unreachable (it happens — confirmed 2026-08-15 against a real 403 from a news site whose Wayback snapshot was also down), try `https://archive.ph/newest/<url>` before giving up on that result. If neither works, the source is lost — log it as a gap (`kind: access-limited`) rather than silently dropping the candidate; a single-point-of-failure archive chain is exactly the case the gap mechanism exists for.
 
 **Query strategy:** start broad, evaluate, narrow — never start with an over-specific long query (this is the most common failure mode agents left alone default to). 3-5 query variants per sub-question. See references/query-relaxation.md for the relaxation ladder when a variant returns nothing.
 

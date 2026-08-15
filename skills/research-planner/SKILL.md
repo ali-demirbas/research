@@ -28,11 +28,21 @@ Turns one research question into a run plan: sub-questions, which source skills 
    - **Global stop:** the run ends after **2 consecutive rounds in which no new evidence was collected across all still-active sub-questions**. "New evidence" is defined in engine/dedup.md — a restatement of an existing claim from an existing root is not new.
    - **Per-sub-question saturation:** a sub-question that meets its claim-class bar, or that individually returns nothing new for 2 rounds, stops drawing budget. It does not end the run; other sub-questions keep going.
    A sub-question still open when the run stops is a gap, not a failure; it goes to the report's gaps section.
-6. **Write the plan** to the run's ledger (state/ledger.md format) before dispatch: sub-questions, claim classes, assigned source skills, budget, stopping condition. This is the artifact the orchestrator hands to source skills and later checks the run against — plan before work, not vibes.
+6. **Confirm scope with the user before dispatch — required for anything beyond `quick-research`.** Steps 1-5 are cheap: no network calls, just a draft plan. Before turning that draft into real dispatch, show it and ask what to narrow:
+
+   > This will check N sub-questions across these sources: `<list>`. Want me to focus on specific ones, skip any, or run the full set?
+
+   This exists because a `deep-research`/`market-research`/`competitive-research`/`technology-research` run can touch most of the 8 source skills and take a long time — asking before collection starts is the only point where narrowing is cheap. A user who says "just check GitHub and the docs" turns a 6-source draft into a 2-source dispatch before a single search runs.
+
+   **Skip this gate for `quick-research`** — that workflow is already narrow by design (1-2 sub-questions, 2-3 sources, 1 round; see workflows/quick-research.md), and for any request where the user already named the specific source(s) they want ("search GitHub for X" routes straight to `github-research`, bypassing the planner entirely — this gate only applies when the full pipeline is what's running).
+
+   If the user doesn't respond with changes, proceed with the drafted plan — this is a confirmation checkpoint, not a blocking questionnaire; don't re-ask for depth beyond one round of narrowing.
+
+7. **Write the confirmed plan** to the run's ledger (state/ledger.md format) before dispatch: sub-questions, claim classes, assigned source skills, budget, stopping condition, and any narrowing the user requested at step 6. This is the artifact the orchestrator hands to source skills and later checks the run against — plan before work, not vibes.
 
 ## Output
 
-A written plan (sub-questions → claim class → source skills → budget → stopping condition), not evidence records. The orchestrator dispatches source skills against this plan.
+A written, user-confirmed plan (sub-questions → claim class → source skills → budget → stopping condition), not evidence records. The orchestrator dispatches source skills against this plan.
 
 ## Common mistakes
 
@@ -44,3 +54,5 @@ A written plan (sub-questions → claim class → source skills → budget → s
 | No stated budget, letting each source skill decide for itself | State the number in the plan — it's what makes "enough for this round" checkable |
 | Ending the whole run because one sub-question went quiet | Per-sub-question saturation stops that sub-question's budget only; the global stop needs all active sub-questions dry for 2 rounds |
 | Treating an open sub-question at stop-time as a failure | It's a gap; log it, don't force premature evidence to close it |
+| Dispatching a broad multi-source plan straight to collection without showing it first | Confirm scope with the user (step 6) for anything beyond `quick-research` — this is the cheap point to narrow, before any search runs |
+| Asking the scope question on a `quick-research` or single-named-source request | Those are already narrow by design; the gate only applies to the full multi-source pipeline |

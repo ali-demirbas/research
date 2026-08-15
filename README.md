@@ -49,11 +49,12 @@ In Claude Code:
 /plugin install research@research
 ```
 
-Or clone and add as a local plugin:
+Or clone and add as a local plugin — persists across sessions (written to `settings.json`'s `extraKnownMarketplaces` as a `directory` source), unlike `--plugin-dir` which only applies for the current invocation:
 
 ```bash
 git clone https://github.com/ali-demirbas/research.git
-claude --plugin-dir ./research
+claude plugin marketplace add ./research
+claude plugin install research@research
 ```
 
 Or install individual source skills with the [skills CLI](https://skills.sh):
