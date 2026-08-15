@@ -1,0 +1,103 @@
+# Machine-readable freshness thresholds: claim class -> maximum evidence age.
+# Consumed by: source skills (assign quality.freshness.class), source-verify
+# (compute quality.freshness.state), scripts/validate_run.py (recompute + compare).
+#
+# Deterministic, offline evaluation:
+#   reference_time = max(source.retrieved_at) across the run
+#   clock_value    = the source date field named by this class's freshness_clock
+#   age_days       = reference_time - clock_value
+#   state          = stale  if age_days > max_age_days
+#                    fresh  otherwise
+#                    unknown if the clock field is null
+#
+# freshness_clock: WHICH date drives freshness for this class.
+#   published_at - first publication. Right for things that were true when written.
+#   modified_at  - last substantive revision, falling back to published_at when null.
+#                  Right for living documents (pricing, docs) where the publish date
+#                  is meaningless but the last revision tells you if it is current.
+#   effective_at - when the stated thing takes/took effect, falling back to
+#                  published_at. Right for regulations and scheduled changes, where
+#                  a rule published long ago may only now be in force.
+#
+# on_violation:
+#   none                    - age never matters (durable claims)
+#   flag                    - state=stale allowed, must be noted in limitations
+#   exclude_from_confirmed  - stale record cannot count toward `confirmed`
+#                             (still usable for `probable`; see confidence-rules)
+#
+# unknown_clock: how to treat records whose clock field (and its fallback) is null.
+
+version: 2
+
+defaults:
+  max_age_days: 365
+  freshness_clock: published_at
+  on_violation: flag
+  unknown_clock: flag
+
+classes:
+  pricing:
+    max_age_days: 90
+    freshness_clock: modified_at        # a pricing page's publish date says nothing
+    on_violation: exclude_from_confirmed
+    unknown_clock: exclude_from_confirmed
+
+  product-availability:          # features, plans, region rollouts, EOL status
+    max_age_days: 120
+    freshness_clock: modified_at
+    on_violation: exclude_from_confirmed
+    unknown_clock: exclude_from_confirmed
+
+  version-specific-behavior:     # bugs, APIs, flags tied to a version
+    max_age_days: 180
+    freshness_clock: published_at       # tied to a version, not to page edits
+    on_violation: exclude_from_confirmed
+    unknown_clock: flag
+
+  benchmark:                     # perf/quality comparisons between products
+    max_age_days: 180
+    freshness_clock: published_at
+    on_violation: exclude_from_confirmed
+    unknown_clock: exclude_from_confirmed
+
+  market-stats:                  # market size, share, install counts, rankings
+    max_age_days: 365
+    freshness_clock: published_at
+    on_violation: exclude_from_confirmed
+    unknown_clock: exclude_from_confirmed
+
+  security-advisory:             # vulns, CVEs, patch status
+    max_age_days: 90
+    freshness_clock: modified_at        # advisories get revised as they develop
+    on_violation: exclude_from_confirmed
+    unknown_clock: exclude_from_confirmed
+
+  regulatory:                    # laws, compliance requirements, policies
+    max_age_days: 365
+    freshness_clock: effective_at       # in force from its effective date, not publication
+    on_violation: exclude_from_confirmed
+    unknown_clock: exclude_from_confirmed
+
+  community-sentiment:           # what users complain about / ask for
+    max_age_days: 365
+    freshness_clock: published_at
+    on_violation: flag
+    unknown_clock: flag
+
+  org-facts:                     # leadership, ownership, headcount, funding
+    max_age_days: 365
+    freshness_clock: modified_at
+    on_violation: exclude_from_confirmed
+    unknown_clock: flag
+
+  scientific-finding:            # peer-reviewed results
+    max_age_days: 1825
+    freshness_clock: published_at       # a 2019 result is a 2019 result
+    on_violation: flag
+    unknown_clock: flag
+
+  historical-fact:               # events with a fixed date; age is irrelevant
+    max_age_days: null
+    freshness_clock: published_at
+    on_violation: none
+    unknown_clock: flag
