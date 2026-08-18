@@ -14,6 +14,7 @@ Exit codes: 0 = no errors (warnings allowed unless --strict), 1 = errors,
 """
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -100,6 +101,13 @@ ARCHIVE_RE = re.compile(
     r"^(https?://(web\.archive\.org/web/|archive\.(today|ph|is)/)|archive-failed:)")
 ROOT_ID_RE = re.compile(r"^(github|org|event|doi|person|thread):[^\s]+$")
 URL_RE = re.compile(r"^https?://")
+# source.url gets format-checked at the same rigor as archive_url and
+# root_origin: http(s) scheme, no whitespace/control characters. It was
+# previously required-present but never format-checked, even though it goes
+# straight into a Markdown link in the rendered report -- a malformed or
+# control-char-laced URL there is a rendering/injection risk, not just an
+# untidy record.
+SOURCE_URL_RE = re.compile(r"^https?://[^\s<>\"\x00-\x1f]+$")
 
 EV_REQUIRED = [
     "claim", "claim_revision",
@@ -264,6 +272,12 @@ def check_evidence(evidence, fresh_rules, rep):
                 not str(rid).startswith(SOURCE_PREFIX[stype] + "-"):
             rep.error("E002", f"{rid}: id prefix does not match source.type {stype!r}")
 
+        surl, ok = dig(ev, "source.url")
+        if ok and surl and not SOURCE_URL_RE.match(str(surl)):
+            rep.error("E017", f"{rid}: source.url is not a well-formed http(s) "
+                              f"URL (no scheme, or contains whitespace/control "
+                              f"characters): {surl!r}")
+
         purpose, _ = dig(ev, "quality.purpose")
         if purpose is not None and purpose not in PURPOSES:
             rep.error("E002", f"{rid}: illegal quality.purpose {purpose!r}")
@@ -412,6 +426,25 @@ def check_evidence(evidence, fresh_rules, rep):
         if dig(ev, "source.published_at")[0] is None and \
                 not str(ev.get("limitations", "")).strip():
             rep.error("E004", f"{rid}: null published_at requires a limitations note")
+
+        # verification.checked_at must be chronologically sane: source-verify
+        # cannot have checked a quote before the source was even retrieved.
+        # (Required-field presence was already checked; this checks ORDER --
+        # "checked_at: 2037-01-01" against "retrieved_at: 2026-08-15" is
+        # syntactically legal ISO 8601 and would otherwise pass silently.)
+        checked_at, _ = dig(ev, "verification.checked_at")
+        if checked_at:
+            try:
+                checked_dt = parse_dt(checked_at)
+            except ValueError:
+                rep.error("E018", f"{rid}: verification.checked_at not ISO "
+                                  f"8601: {checked_at!r}")
+            else:
+                if ret_dt is not None and checked_dt < ret_dt:
+                    rep.error("E018", f"{rid}: verification.checked_at "
+                                      f"({checked_at}) is before "
+                                      f"source.retrieved_at ({ret}) -- "
+                                      "verification cannot predate collection")
 
         # freshness recomputation, using the class's declared clock
         fclass, _ = dig(ev, "quality.freshness.class")
@@ -795,6 +828,35 @@ def check_contradictions(contradictions, evidence, rep):
 MANIFEST_REQUIRED = ["run_id", "workflow", "started_at", "architecture_version",
                      "engine_version", "validator_version", "source_skills"]
 
+# Bumped only when ARCHITECTURE.md's locked rule set changes -- the single
+# source of truth for run.json's architecture_version, not something a model
+# or a hand-written run.json gets to declare freely.
+ARCHITECTURE_VERSION = 1
+
+
+def derived_provenance(engine_dir):
+    """The three run.json provenance fields the validator can actually vouch
+    for. Self-declared values (constitution's own worry: `architecture_version:
+    999, validator_version: "trust-me"` would previously pass unchallenged)
+    are replaced with values derived from the running code, not typed by
+    whoever wrote run.json:
+
+    - architecture_version: the constant above.
+    - engine_version: read from engine/freshness-rules.yaml's own `version`
+      field -- one source of truth, not a second number to keep in sync.
+    - validator_version: a content hash of THIS script, computed fresh every
+      run. Offline (no git dependency), and it changes iff the validator's
+      actual logic changes -- which is what "which validator produced this"
+      should mean.
+    """
+    engine_version = None
+    fresh_path = Path(engine_dir) / "freshness-rules.yaml"
+    if fresh_path.exists():
+        engine_version = yaml.safe_load(fresh_path.read_text()).get("version")
+    validator_version = hashlib.sha256(
+        Path(__file__).read_bytes()).hexdigest()[:12]
+    return ARCHITECTURE_VERSION, engine_version, validator_version
+
 
 def check_manifest(manifest, findings, rep):
     """The manifest answers 'which rules produced this report?' six months on."""
@@ -981,6 +1043,18 @@ def main(argv=None):
         print(f"--write: computed status persisted to {findings_path}"
               + (" (note: run had errors — computed values may rest on "
                  "incomplete data)" if rep.errors else ""))
+
+        manifest_path = Path(args.run_dir) / "run.json"
+        if manifest_path.exists():
+            manifest = json.loads(manifest_path.read_text())
+            arch_v, engine_v, validator_v = derived_provenance(args.engine)
+            manifest["architecture_version"] = arch_v
+            manifest["engine_version"] = engine_v
+            manifest["validator_version"] = validator_v
+            manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
+            print(f"--write: run.json provenance set from the running "
+                  f"validator (architecture {arch_v}, engine {engine_v}, "
+                  f"validator {validator_v}) — not self-declared")
     return 1 if failed else 0
 
 

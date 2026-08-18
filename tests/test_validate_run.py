@@ -900,3 +900,60 @@ def test_write_flag_persists_computed_status(tmp_path):
     assert exit_code == 0
     written = json.loads((d / "findings.jsonl").read_text().strip())
     assert written["status"] == "probable"  # single root -> probable, and no longer null
+
+
+# --- third-round audit regressions (2026-08-18) ----------------------------
+
+def test_source_url_must_be_well_formed(tmp_path):
+    bad = ev("of-2026-0001", root_id="org:a", url="not a url\nwith a newline")
+    bad["provenance"]["root_origin"] = bad["source"]["url"]
+    rep = run(tmp_path, evidence=[bad])
+    assert "E017" in codes(rep)
+
+def test_source_url_valid_https_passes(tmp_path):
+    rep = run(tmp_path, evidence=[ev("of-2026-0001", root_id="org:a")])
+    assert "E017" not in codes(rep)
+
+def test_checked_at_cannot_predate_retrieved_at(tmp_path):
+    bad = ev("of-2026-0001", root_id="org:a", retrieved="2026-08-15T00:00:00Z")
+    bad["verification"]["checked_at"] = "2020-01-01T00:00:00Z"
+    rep = run(tmp_path, evidence=[bad])
+    assert "E018" in codes(rep)
+
+def test_checked_at_after_retrieved_at_passes(tmp_path):
+    good = ev("of-2026-0001", root_id="org:a", retrieved="2026-08-15T00:00:00Z")
+    good["verification"]["checked_at"] = "2026-08-15T01:00:00Z"
+    rep = run(tmp_path, evidence=[good])
+    assert "E018" not in codes(rep)
+
+def test_derived_provenance_matches_running_code(tmp_path):
+    arch_v, engine_v, validator_v = vr.derived_provenance(ENGINE)
+    assert arch_v == vr.ARCHITECTURE_VERSION
+    assert engine_v == 2  # engine/freshness-rules.yaml's own `version:` field
+    assert len(validator_v) == 12  # short content hash, not a free-typed string
+
+def test_write_flag_corrects_manifest_provenance(tmp_path):
+    """Regression: run.json's architecture/engine/validator version were
+    self-declared with no way to catch a fabricated value
+    (`architecture_version: 999, validator_version: "trust-me"` would pass
+    silently). --write now stamps the validator-derived truth.
+    """
+    d = tmp_path / "run"
+    d.mkdir()
+    evidence = [ev("of-2026-0001", root_id="org:acme")]
+    findings = [fd("F-001", ev_ids=["of-2026-0001"], status=None)]
+    (d / "evidence.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in evidence))
+    (d / "findings.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in findings))
+    (d / "gaps.jsonl").write_text("")
+    bogus = manifest(summary_ids=["F-001"])
+    bogus["architecture_version"] = 999
+    bogus["validator_version"] = "trust-me"
+    (d / "run.json").write_text(json.dumps(bogus))
+
+    vr.main([str(d), "--write"])
+    written = json.loads((d / "run.json").read_text())
+    assert written["architecture_version"] == vr.ARCHITECTURE_VERSION
+    assert written["validator_version"] != "trust-me"
+    assert len(written["validator_version"]) == 12

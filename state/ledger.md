@@ -33,7 +33,7 @@ state/runs/<slug>/
 
 Without it a stored report is uninterpretable the moment the rules move: the same evidence can compute a different status under a later engine version, and nothing in the run would say which one applied.
 
-**A finished run is immutable.** Later runs never rewrite an earlier one's records (workflows/update-research.md) — an update produces a new run directory, so "what did we know, and when" stays answerable.
+**A finished run is not mutated — this is a workflow invariant, not a technically enforced guarantee.** Later runs never rewrite an earlier one's records (workflows/update-research.md); an update produces a new run directory instead, so "what did we know, and when" stays answerable *as long as every workflow follows this*. Nothing currently hashes a finished run's files or would notice if one were hand-edited after the fact — real immutability would need that (a manifest of file hashes stamped at completion, checked on later access). Until that exists, this is a rule every workflow in this repo follows, not a property the system can prove holds.
 
 The ledger is where everything that isn't an evidence record, a finding, or a contradiction gets written down: the plan, what got dropped and why, what searches came up empty, what the verification pass resolved. Anything referenced elsewhere in this repo as "logged to the ledger" goes here.
 

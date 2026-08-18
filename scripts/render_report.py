@@ -15,6 +15,15 @@ This script does NOT recompute finding status. Run
 status is computed (constitution rule 3); this script only reads what was
 written there. A finding whose `status` is still null means --write hasn't
 run yet, and this script refuses to guess: it errors out naming the fix.
+
+**Validation is mandatory, not a convention.** render() independently re-runs
+validate_run.validate() against the run directory before touching a single
+section. If that re-check reports any structural error, rendering refuses
+outright -- there is no flag to skip this. Without it, "validator -> pass ->
+report" was a pipeline description the orchestrator happened to follow, not
+something the CLI enforced: a run.json with fabricated-but-well-formed status
+fields, or a findings.jsonl hand-edited after a real validate --write, could
+otherwise still produce a report that reads as validated when it never was.
 """
 
 import argparse
@@ -22,6 +31,9 @@ import json
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import validate_run as vr  # noqa: E402
 
 STATUS_HEADINGS = [
     ("confirmed", "Confirmed"),
@@ -69,6 +81,21 @@ def cite(eid, ev_by_id):
 
 def render(run_dir):
     run_dir = Path(run_dir)
+
+    # Mandatory gate: re-validate before rendering a single character. This is
+    # what actually enforces "validator -> pass -> report" rather than trusting
+    # whoever calls this script to have run validate_run.py first.
+    engine_dir = Path(__file__).resolve().parent.parent / "engine"
+    gate_rep, *_ = vr.validate(run_dir, engine_dir)
+    if gate_rep.errors:
+        preview = "; ".join(f"{c}: {m}" for c, m in gate_rep.errors[:3])
+        more = f" (+{len(gate_rep.errors) - 3} more)" if len(gate_rep.errors) > 3 else ""
+        sys.exit(f"FATAL: this run does not pass validate_run.py "
+                 f"({len(gate_rep.errors)} errors) -- render_report.py refuses "
+                 "to produce a report from a run that hasn't actually passed "
+                 f"validation. Fix these and re-run `validate_run.py --strict "
+                 f"--write` first:\n  {preview}{more}")
+
     evidence = load_jsonl(run_dir / "evidence.jsonl")
     findings = load_jsonl(run_dir / "findings.jsonl")
     contradictions = load_jsonl(run_dir / "contradictions.jsonl")

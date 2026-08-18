@@ -137,3 +137,31 @@ def test_cli_writes_report_file(tmp_path):
     assert exit_code == 0
     assert (d / "report.md").exists()
     assert "of-2026-0001" in (d / "report.md").read_text()
+
+
+# --- mandatory validation gate (2026-08-18 audit) --------------------------
+
+def test_render_refuses_a_run_with_wrong_status_even_if_non_null(tmp_path):
+    """Regression: render() only checked `status is None`. A hand-tampered
+    findings.jsonl with a plausible-but-WRONG status (never re-validated)
+    could render a report that looks legitimate but never actually passed
+    validate_run.py. render() must now independently re-validate and refuse.
+    """
+    d = write_run(
+        tmp_path / "run",
+        evidence=[ev("of-2026-0001", root_id="org:acme")],  # single root
+        findings=[fd("F-001", ev_ids=["of-2026-0001"],
+                     status="confirmed")])  # WRONG: 1 root -> should be probable
+    try:
+        rr.render(d)
+        assert False, "should have refused to render an unvalidated run"
+    except SystemExit as e:
+        assert "does not pass validate_run.py" in str(e)
+
+def test_render_proceeds_once_the_run_actually_validates(tmp_path):
+    d = write_run(
+        tmp_path / "run",
+        evidence=[ev("of-2026-0001", root_id="org:acme")],
+        findings=[fd("F-001", ev_ids=["of-2026-0001"], status="probable")])
+    text = rr.render(d)  # correct status this time -- should not raise
+    assert "of-2026-0001" in text

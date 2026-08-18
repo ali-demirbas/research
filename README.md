@@ -2,7 +2,7 @@
 
 [![validate](https://github.com/ali-demirbas/research/actions/workflows/validate.yml/badge.svg)](https://github.com/ali-demirbas/research/actions/workflows/validate.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
-![Tests](https://img.shields.io/badge/tests-63_passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-78_passing-brightgreen)
 ![Source skills](https://img.shields.io/badge/source_skills-9-blue)
 
 A research skill for Claude Code where **every citation is checked against its source before it can be used, and confidence status is computed by an offline deterministic validator — never asserted by the model.** Nine source-expert skills (web, GitHub, Reddit, blog, news, academic, official-source, social, and a planner) collect evidence only; a mandatory verify station confirms each quote actually exists at its URL *and* actually supports the claim in context; a validator recomputes `confirmed` / `probable` / `contested` / `insufficient` from structure and fails the run if a finding's written status doesn't match.
@@ -77,7 +77,7 @@ Each source skill triggers independently — say "search the web for X" and only
 
 ## Architecture
 
-The full rule set — 13 locked architecture decisions, the evidence and finding schemas, the confidence ladder, and the audit trail of every contract/validator gap two rounds of external review found and closed — is in [ARCHITECTURE.md](ARCHITECTURE.md). 63 tests in `tests/test_validate_run.py` cover the validator, including two confidence-inflation bugs that were reproduced with a real failing case before being fixed.
+The full rule set — 13 locked architecture decisions, the evidence and finding schemas, the confidence ladder, and the audit trail of every contract/validator gap three rounds of external review found and closed — is in [ARCHITECTURE.md](ARCHITECTURE.md). 78 tests cover the pipeline: 70 in `tests/test_validate_run.py` for the validator (including confidence-inflation bugs that were reproduced with a real failing case before being fixed) and 8 in `tests/test_render_report.py` for the renderer.
 
 ## License
 

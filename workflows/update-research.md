@@ -4,9 +4,11 @@
 
 This is the workflow acceptance test 8 checks: **the output must be only the delta, not a fresh full report.**
 
-## Prior runs are immutable
+## Prior runs are never mutated (workflow invariant)
 
 A finished run is a dated snapshot of what was true and checkable at that time. **Never mutate it.** Re-verification during an update writes new records in the *new* run; it does not reach back and change the old run's `verification_status`, `freshness.state`, or anything else. Rewriting a prior run destroys the one thing the audit trail exists for — if last quarter's report said `confirmed` and today's says `contested`, both must remain readable as they were, or "what did we know and when" becomes unanswerable.
+
+This is a rule this workflow follows, not one `validate_run.py` currently enforces — nothing hashes a completed run to detect later edits (see state/ledger.md). Treat it with the same discipline as any other locked rule regardless.
 
 ## Parameters
 
