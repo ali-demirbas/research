@@ -82,3 +82,7 @@ The full rule set — 13 locked architecture decisions, the evidence and finding
 ## License
 
 [MIT](LICENSE) © 2026 Ali Demirbaş
+
+---
+
+Built by [Ali Demirbaş](https://alidemirbas.com.tr)
